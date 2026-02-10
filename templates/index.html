@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ASCII Art Generator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://unpkg.com/htmx.org@1.9.2"></script>
+    <style>
+        body {
+            background-color: #1e1e1e;
+            color: #f1f1f1;
+            font-family: "Courier New", monospace;
+            margin: 0;
+            padding: 10px;
+        }
+        #terminal {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow-y: auto;
+        }
+        .line {
+            display: flex;
+            align-items: center;
+        }
+        .prompt {
+            color: #00ff00;
+            margin-right: 5px;
+        }
+        .cmd-result {
+            white-space: pre-wrap;
+            margin-bottom: 10px;
+        }
+        .cmd-error {
+            color: #ff5555;
+            white-space: pre-wrap;
+            margin-bottom: 10px;
+        }
+        input {
+            background: none;
+            border: none;
+            color: #f1f1f1;
+            font-family: inherit;
+            font-size: 14px;
+            flex: 1;
+        }
+        input:disabled {
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+<div id="terminal">
+    <form hx-post="/ascii-art" hx-trigger="submit" hx-target="#terminal" hx-swap="beforeend">
+        <div class="line">
+            <span class="prompt">$</span>
+            <input type="text" name="cmd" placeholder="Enter command here" autocomplete="off" autofocus />
+            <input type="hidden" name="dimensions" value="80" />
+        </div>
+    </form>
+</div>
+
+<script>
+    // Calculate the number of characters per line based on container width.
+    function calculateDimensions() {
+        const testSpan = document.createElement('span');
+        testSpan.style.fontFamily = 'Courier New, monospace';
+        testSpan.style.fontSize = '14px';
+        testSpan.style.visibility = 'hidden';
+        testSpan.textContent = 'M';
+        document.body.appendChild(testSpan);
+        const charWidth = testSpan.offsetWidth;
+        document.body.removeChild(testSpan);
+        const container = document.getElementById('terminal') || document.body;
+        return Math.floor(container.offsetWidth / charWidth);
+    }
+
+    // Update all hidden dimension inputs with the calculated dimensions.
+    function updateDimensions() {
+        const dimensions = calculateDimensions();
+        document.querySelectorAll('input[name="dimensions"]').forEach(input => {
+            input.value = dimensions;
+        });
+    }
+
+    // Disable all text inputs except the most recent prompt.
+    function disableOldPrompts() {
+        const inputs = document.querySelectorAll('input[type="text"]');
+        inputs.forEach((input, index) => {
+            if (index < inputs.length - 1) {
+                input.disabled = true;
+            }
+        });
+    }
+
+    // Initial setup: update dimensions and add a resize listener.
+    window.addEventListener('DOMContentLoaded', () => {
+        updateDimensions();
+        window.addEventListener('resize', updateDimensions);
+    });
+
+    // After any successful htmx swap, disable old prompts, update dimensions, and scroll to bottom.
+    document.body.addEventListener('htmx:afterSwap', () => {
+        disableOldPrompts();
+        updateDimensions();
+        const terminal = document.getElementById('terminal');
+        terminal.scrollTop = terminal.scrollHeight;
+    });
+
+    // Custom handler for error responses (status 400).
+    // This handler manually inserts the error HTML, then disables old prompts.
+    document.body.addEventListener("htmx:responseError", function(evt) {
+        const xhr = evt.detail.xhr;
+        if (xhr.status === 400) {
+            let targetSelector = evt.detail.elt.getAttribute("hx-target");
+            let target = targetSelector ? document.querySelector(targetSelector) : evt.detail.elt;
+            if (target) {
+                target.insertAdjacentHTML("beforeend", xhr.responseText);
+            }
+            disableOldPrompts();
+            updateDimensions();
+            const terminal = document.getElementById('terminal');
+            terminal.scrollTop = terminal.scrollHeight;
+            evt.preventDefault();
+        }
+    });
+</script>
+</body>
+</html>
